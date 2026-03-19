@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>나만의 온라인 수호 인장 제작기</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@700;900&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        .serif-font { font-family: 'Noto Serif KR', serif; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            background: white;
+            border: 3px solid #ef4444;
+            border-radius: 50%;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            cursor: pointer;
+        }
+        @keyframes animateIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-in { animation: animateIn 0.3s ease-out; }
+        canvas { max-width: 100%; height: auto; }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        
+        // 아이콘 컴포넌트 래퍼
+        const Icon = ({ name, size = 24, className = "" }) => {
+            const iconRef = useRef(null);
+            useEffect(() => {
+                if (iconRef.current) {
+                    const icon = lucide.icons[name];
+                    if (icon) {
+                        const svg = lucide.createIcons({
+                            icons: { [name]: icon },
+                            attrs: { width: size, height: size, class: className }
+                        });
+                    }
+                }
+            }, [name, size, className]);
+            return <i ref={iconRef} data-lucide={name} className={className}></i>;
+        };
+
+        const App = () => {
+            // 상태 관리
+            const [text, setText] = useState('홍길동');
+            const [color, setColor] = useState('#cc0000');
+            const [borderWidth, setBorderWidth] = useState(8);
+            const [fontSize, setFontSize] = useState(60);
+            const [sajuResult, setSajuResult] = useState(null);
+            const [showSajuModal, setShowSajuModal] = useState(false);
+            const [birthDate, setBirthDate] = useState('');
+            const [sajuStep, setSajuStep] = useState(1);
+            const [selectedOptions, setSelectedOptions] = useState({ color: true, text: true, shape: true });
+
+            const canvasRef = useRef(null);
+
+            const stampTerms = [
+                { char: '印', label: '인', desc: '도장 인(印)', usage: '보편적 인장', context: '공적 계약, 실인 등 모든 증명에 쓰입니다.' },
+                { char: '信', label: '신', desc: '믿을 신(信)', usage: '신용의 증표', context: '개인 간의 신뢰를 바탕으로 한 약속에 사용합니다.' },
+                { char: '章', label: '장', desc: '글 장(章)', usage: '예술의 완성', context: '작품의 낙관이나 문장 끝의 완성도를 높일 때 쓰입니다.' },
+                { char: '之印', label: '지인', desc: '의 인(之印)', usage: '권위의 표현', context: '성함 뒤에 붙여 무게감 있는 인장을 만듭니다.' }
+            ];
+
+            const drawMetaphysicalShape = (ctx, x, y, type) => {
+                ctx.beginPath();
+                switch (type) {
+                    case 'wood':
+                        for (let i = -70; i <= 70; i += 35) { ctx.moveTo(x + i, y - 130); ctx.lineTo(x + i, y + 130); }
+                        break;
+                    case 'fire':
+                        for (let i = 0; i < 12; i++) {
+                            const angle = (Math.PI * 2 / 12) * i;
+                            ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(angle) * 120, y + Math.sin(angle) * 120);
+                        }
+                        break;
+                    case 'earth':
+                        ctx.rect(x - 85, y - 85, 170, 170);
+                        break;
+                    case 'metal':
+                        for (let i = 0; i < 6; i++) {
+                            const angle = (Math.PI * 2 / 6) * i;
+                            ctx.lineTo(x + Math.cos(angle) * 100, y + Math.sin(angle) * 100);
+                        }
+                        ctx.closePath();
+                        break;
+                    case 'water':
+                        ctx.moveTo(x, y);
+                        for (let i = 0; i < 500; i++) {
+                            const angle = 0.15 * i; const dist = 0.25 * i;
+                            ctx.lineTo(x + Math.cos(angle) * dist, y + Math.sin(angle) * dist);
+                        }
+                        break;
+                }
+                ctx.stroke();
+            };
+
+            const drawStamp = () => {
+                const canvas = canvasRef.current;
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                const centerX = canvas.width / 2;
+                const centerY = canvas.height / 2;
+                const radiusX = 140;
+                const radiusY = 190;
+
+                if (sajuResult && selectedOptions.shape) {
+                    ctx.save();
+                    ctx.globalAlpha = 0.2;
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 2;
+                    drawMetaphysicalShape(ctx, centerX, centerY, sajuResult.shapeType);
+                    ctx.restore();
+                }
+
+                ctx.beginPath();
+                ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, 2 * Math.PI);
+                ctx.lineWidth = borderWidth;
+                ctx.strokeStyle = color;
+                ctx.stroke();
+
+                ctx.fillStyle = color;
+                ctx.font = `900 ${fontSize}px "Noto Serif KR"`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                const chars = text.split('');
+                if (chars.length > 0) {
+                    const spacing = fontSize * 1.15;
+                    const startY = centerY - ((chars.length - 1) * spacing) / 2;
+                    chars.forEach((char, i) => {
+                        ctx.fillText(char, centerX, startY + i * spacing);
+                    });
+                }
+            };
+
+            useEffect(() => { drawStamp(); }, [text, color, borderWidth, fontSize, sajuResult, selectedOptions]);
+
+            return (
+                <div className="min-h-screen bg-slate-50 flex flex-col items-center p-0 md:p-6 text-slate-900">
+                    <div className="max-w-6xl w-full bg-white md:rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row min-h-screen md:min-h-0 relative">
+                        
+                        {/* Saju Modal */}
+                        {showSajuModal && (
+                            <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                                <div className="bg-white rounded-[2.5rem] p-8 max-w-md w-full shadow-2xl animate-in text-left">
+                                    <div className="flex justify-between items-center mb-6">
+                                        <h3 className="text-xl font-black flex items-center gap-2 text-slate-800">✨ 신비 사주 분석</h3>
+                                        <button onClick={() => setShowSajuModal(false)} className="p-1 hover:bg-slate-100 rounded-full text-slate-400">닫기</button>
+                                    </div>
+                                    {sajuStep === 1 ? (
+                                        <div className="space-y-6">
+                                            <input type="date" value={birthDate} onChange={(e)=>setBirthDate(e.target.value)} className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-red-500 font-bold" />
+                                            <button onClick={() => {
+                                                const res = [
+                                                    { element: '목(木)', color: '#2F855A', char: '信', shapeType: 'wood', desc: '성장의 에너지를 담은 수직 문양' },
+                                                    { element: '화(火)', color: '#C53030', char: '章', shapeType: 'fire', desc: '열정의 확산을 담은 방사 문양' },
+                                                    { element: '토(土)', color: '#B7791F', char: '印', shapeType: 'earth', desc: '안정적인 포용의 격자 문양' },
+                                                    { element: '금(金)', color: '#718096', char: '지인', shapeType: 'metal', desc: '단단한 결단의 육각 문양' },
+                                                    { element: '수(水)', color: '#2B6CB0', char: '사인', shapeType: 'water', desc: '유연한 지혜의 나선 문양' }
+                                                ];
+                                                setSajuResult(res[Math.floor(Math.random()*res.length)]);
+                                                setSajuStep(2);
+                                            }} className="w-full py-4 bg-red-600 text-white rounded-2xl font-black shadow-xl">분석하기</button>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-6">
+                                            <div className="text-center p-6 bg-slate-50 rounded-3xl border border-slate-100">
+                                                <h4 className="text-2xl font-black" style={{color: sajuResult.color}}>{sajuResult.element} 기운</h4>
+                                                <p className="text-sm text-slate-500 mt-2 font-medium">{sajuResult.desc}</p>
+                                            </div>
+                                            <button onClick={() => {
+                                                if (selectedOptions.color) setColor(sajuResult.color);
+                                                setShowSajuModal(false); setSajuStep(1);
+                                            }} className="w-full py-4 bg-red-600 text-white rounded-2xl font-black shadow-xl">디자인에 적용</button>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Editor Side */}
+                        <div className="w-full md:w-1/2 p-6 md:p-10 order-2 md:order-1 overflow-y-auto max-h-screen">
+                            <h1 className="text-2xl font-black mb-8 flex items-center gap-3">🖋️ 도장 제작 편집기</h1>
+                            
+                            <div className="space-y-8">
+                                <section className="p-6 bg-slate-50 rounded-3xl space-y-5 border border-slate-200">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-xs font-black text-slate-500 uppercase">스타일 설정</label>
+                                        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="w-10 h-10 rounded-full border-2 border-white cursor-pointer" />
+                                    </div>
+                                    <div className="space-y-4">
+                                        <div>
+                                            <div className="flex justify-between text-[11px] font-bold text-slate-500 mb-2"><span>인장 두께</span><span>{borderWidth}px</span></div>
+                                            <input type="range" min="2" max="30" value={borderWidth} onChange={(e) => setBorderWidth(parseInt(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none accent-red-600" />
+                                        </div>
+                                        <div>
+                                            <div className="flex justify-between text-[11px] font-bold text-slate-500 mb-2"><span>글자 크기</span><span>{fontSize}px</span></div>
+                                            <input type="range" min="20" max="120" value={fontSize} onChange={(e) => setFontSize(parseInt(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none accent-red-600" />
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section className="space-y-4">
+                                    <label className="text-xs font-black text-slate-400 uppercase">문구 입력 및 인장 용도</label>
+                                    <input type="text" value={text} onChange={(e) => setText(e.target.value)} className="w-full p-4 bg-white border-2 border-slate-100 rounded-3xl focus:border-red-500 outline-none transition-all text-xl font-bold shadow-sm" />
+                                    
+                                    <div className="grid grid-cols-1 gap-3">
+                                        {stampTerms.map((item) => (
+                                            <button 
+                                                key={item.char} 
+                                                onClick={() => { 
+                                                    if (text.endsWith(item.char)) setText(prev => prev.slice(0, -item.char.length)); 
+                                                    else setText(prev => prev + item.char); 
+                                                }} 
+                                                className={`p-4 rounded-[2rem] transition-all border text-left flex items-start gap-4 ${text.endsWith(item.char) ? 'bg-red-50 border-red-300 ring-1 ring-red-100 shadow-md' : 'bg-white border-slate-200 hover:border-red-200 hover:bg-slate-50'}`}
+                                            >
+                                                <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 text-xl font-black ${text.endsWith(item.char) ? 'bg-red-600 text-white' : 'bg-slate-100 text-red-500'}`}>
+                                                    {item.char}
+                                                </div>
+                                                <div className="flex flex-col">
+                                                    <span className="text-sm font-black text-slate-700">{item.desc}</span>
+                                                    <p className="text-[11px] text-slate-400 font-medium leading-relaxed mt-1">{item.context}</p>
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </section>
+
+                                <button onClick={() => setShowSajuModal(true)} className="w-full flex items-center justify-center gap-2 p-5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-3xl font-black text-sm shadow-xl active:scale-95 transition-all">✨ 사주 분석 및 수호 문양 추가</button>
+                            </div>
+                        </div>
+
+                        {/* Preview Side */}
+                        <div className="w-full md:w-1/2 bg-slate-100 p-6 md:p-10 flex flex-col items-center justify-center order-1 md:order-2">
+                            <div className="relative bg-white p-8 md:p-14 rounded-[4rem] shadow-2xl border border-white/50">
+                                <canvas ref={canvasRef} width={350} height={450} className="w-[240px] h-[308px] md:w-[320px] md:h-[411px] drop-shadow-2xl" />
+                            </div>
+                            <div className="mt-10 flex gap-4 w-full max-w-xs">
+                                <button onClick={() => { const link = document.createElement('a'); link.download = 'stamp.png'; link.href = canvasRef.current.toDataURL(); link.click(); }} className="flex-1 py-4 bg-red-600 text-white rounded-3xl font-bold shadow-xl active:scale-95 transition-all">📥 이미지 저장</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
